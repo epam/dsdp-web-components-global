@@ -1,0 +1,44 @@
+{
+  "compilerOptions": {
+    "composite": true,
+    "plugins": [
+      {
+        "transform": "@zerollup/ts-transform-paths",
+        "exclude": ["*"]
+      }
+    ],
+    "paths": {
+      "#web-components/*": ["../../web-components/src/*"],
+      "#web-components-regional/*": ["../../web-components-global/src/*"]
+    },
+    "declaration": true,
+    "rootDir": "src",
+    "declarationDir": "dist",
+    "baseUrl": "src",
+    "outDir": "dist",
+    "sourceMap": true,
+    "noEmit": false,
+    "strictPropertyInitialization": false,
+    "esModuleInterop": true,
+    "jsx": "react-jsx",
+    "skipLibCheck": true,
+  },
+  "include": [
+    "src/**/*",
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "storybook-static",
+    "rollup.config.js",
+    "src/setupTests.ts",
+    "src/utils/testUtils.tsx",
+    "src/**/__tests__/**",
+    "src/**/*.test.ts"
+  ],
+  "references": [
+    {
+      "path": "../web-components",
+    }
+  ]
+}
