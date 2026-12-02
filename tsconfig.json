@@ -8,6 +8,7 @@
       }
     ],
     "paths": {
+      "#shared/*": ["../../shared/src/*"],
       "#web-components/*": ["../../web-components/src/*"],
       "#web-components-regional/*": ["../../web-components-global/src/*"]
     },
@@ -30,11 +31,7 @@
     "node_modules",
     "dist",
     "storybook-static",
-    "rollup.config.js",
-    "src/setupTests.ts",
-    "src/utils/testUtils.tsx",
-    "src/**/__tests__/**",
-    "src/**/*.test.ts"
+    "rollup.config.js"
   ],
   "references": [
     {

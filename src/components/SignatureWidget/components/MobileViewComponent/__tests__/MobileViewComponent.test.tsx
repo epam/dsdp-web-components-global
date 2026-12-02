@@ -1,7 +1,8 @@
 import React from 'react';
-import { shallow } from 'enzyme';
-import Button from '#web-components/components/Button';
-import Typography from '#web-components/components/Typography';
+import {
+  describe, expect, it, vi,
+} from 'vitest';
+import { render, screen, fireEvent } from '#web-components-regional/utils/testUtils';
 import MobileViewComponent from '../MobileViewComponent';
 
 describe('MobileViewComponent', () => {
@@ -9,12 +10,19 @@ describe('MobileViewComponent', () => {
     title: 'title',
     description: 'description',
     buttonText: 'buttonText',
-    onClick: jest.fn(),
+    onClick: vi.fn(),
   };
 
-  it('should render components', () => {
-    const wrapper = shallow(<MobileViewComponent {...props} />);
-    expect(wrapper.find(Typography).length).toEqual(2);
-    expect(wrapper.find(Button)).toBeDefined();
+  it('should render title, description and button', () => {
+    render(<MobileViewComponent {...props} />);
+    expect(screen.getByText('title')).toBeInTheDocument();
+    expect(screen.getByText('description')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'buttonText' })).toBeInTheDocument();
+  });
+
+  it('should call onClick when button is clicked', () => {
+    render(<MobileViewComponent {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'buttonText' }));
+    expect(props.onClick).toHaveBeenCalledTimes(1);
   });
 });

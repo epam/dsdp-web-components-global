@@ -1,89 +1,81 @@
-import * as EU from '../../vendor/eusign';
+import {
+  afterEach, beforeEach, describe, expect, it, vi,
+} from 'vitest';
 import SignatureService from './signature';
 
-const { EndUser } = EU;
-
-jest.mock('../../vendor/eusign', () => ({
-  EndUser: jest.fn(),
-}));
-
-const EndUserMock = EndUser as unknown as jest.Mock;
-
-Object.defineProperties(EndUserMock, {
-  FormType: { value: '' },
-  SignAlgo: {
-    value: {
-      DSTU4145WithGOST34311: 'foo',
-    },
-  },
-  SignType: {
-    value: {
-      CAdES_X_Long: 'bar',
-    },
-  },
-});
-
+// The eusign vendor library is not shipped with this package; the service runs in stub mode.
 describe('Signature service', () => {
+  const parentId = 'some-parent-id';
+  const widgetUri = 'some-widget-uri';
+  const widgetId = 'some-widget-id';
+  const createService = () => new SignatureService(parentId, widgetUri, widgetId);
+
   beforeEach(() => {
-    EndUserMock.mockClear();
+    const parent = document.createElement('div');
+    parent.id = parentId;
+    document.body.appendChild(parent);
   });
 
-  const signatureConstructorArgs = ['some-parent-id', 'some-widget-uri', 'some-widget-id'] as const;
-
-  it('should create EndUser instance', () => {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const signatureService = new SignatureService(...signatureConstructorArgs);
-    expect(EndUserMock).toHaveBeenCalled();
+  afterEach(() => {
+    document.body.innerHTML = '';
   });
-  it('resetKey should call ResetPrivateKey method', () => {
-    const ResetKeyMock = jest.fn();
-    EndUserMock.mockReturnValue({ ResetPrivateKey: ResetKeyMock });
 
-    const signatureService = new SignatureService(...signatureConstructorArgs);
-    signatureService.resetKey();
-    expect(ResetKeyMock).toHaveBeenCalled();
+  it('should keep widget configuration', () => {
+    const service = createService();
+    expect(service.SIGN_WIDGET_PARENT_ID).toBe(parentId);
+    expect(service.SIGN_WIDGET_URI).toBe(widgetUri);
+    expect(service.SIGN_WIDGET_ID).toBe(widgetId);
   });
-  it('readPrivateKey should call ReadPrivateKey method', () => {
-    const ReadPrivateKeyMock = jest.fn();
-    EndUserMock.mockReturnValue({ ReadPrivateKey: ReadPrivateKeyMock });
 
-    const signatureService = new SignatureService(...signatureConstructorArgs);
-    signatureService.readPrivateKey();
-    expect(ReadPrivateKeyMock).toHaveBeenCalled();
+  it('should mount a stub iframe into the parent element', () => {
+    createService();
+    const iframe = document.getElementById(widgetId) as HTMLIFrameElement;
+    expect(iframe).toBeInstanceOf(HTMLIFrameElement);
+    expect(iframe.parentElement?.id).toBe(parentId);
+    expect(iframe.getAttribute('src')).toBe('about:blank');
   });
-  it('signData should call SignData method with correct arguments', () => {
-    const SignDataMock = jest.fn();
-    EndUserMock.mockReturnValue({ SignData: SignDataMock });
 
-    const signatureService = new SignatureService(...signatureConstructorArgs);
-    const signText = 'some sign data';
-    const external = true;
-    const asBase64String = true;
-    const signAlgo = EndUser.SignAlgo.DSTU4145WithGOST34311;
-    const signType = EndUser.SignType.CAdES_X_Long;
-    signatureService.signData(signText);
-    expect(SignDataMock).toHaveBeenCalledWith(signText, external, asBase64String, signAlgo, null, signType);
+  it('should remove a previously mounted iframe', () => {
+    createService();
+    createService();
+    expect(document.querySelectorAll(`#${widgetId}`)).toHaveLength(1);
   });
-  it('signData should throw error if SignData method throw error', async () => {
-    expect.assertions(1);
-    const SignDataMock = jest.fn(() => {
-      throw new Error('Some lib error');
-    });
-    EndUserMock.mockReturnValue({ SignData: SignDataMock });
 
-    const signatureService = new SignatureService(...signatureConstructorArgs);
-    const signText = 'some sign data';
-    try {
-      await signatureService.signData(signText);
-    } catch (error) {
-      expect(error).toEqual(new Error('Some lib error'));
-    }
+  it('resetKey should resolve', async () => {
+    await expect(createService().resetKey()).resolves.toBeUndefined();
   });
-  it('should remove lib iframe if he exists', () => {
-    const removeMock = jest.fn();
-    document.getElementById = jest.fn().mockReturnValue({ remove: removeMock });
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const signatureService = new SignatureService(...signatureConstructorArgs);
-    expect(removeMock).toHaveBeenCalled();
+
+  it('readPrivateKey should resolve stub key', async () => {
+    await expect(createService().readPrivateKey()).resolves.toBe('stub');
+  });
+
+  it('signData should resolve stub signature', async () => {
+    await expect(createService().signData('some sign data')).resolves.toBe('stub-signature');
+  });
+
+  it('signData should rethrow library errors as Error', async () => {
+    const service = createService();
+    service.lib.SignData = () => { throw new Error('Some lib error'); };
+    await expect(service.signData('some sign data')).rejects.toEqual(new Error('Some lib error'));
+  });
+
+  it('signData should wrap string errors into Error', async () => {
+    const service = createService();
+    // eslint-disable-next-line @typescript-eslint/no-throw-literal
+    service.lib.SignData = () => { throw 'Some string error'; };
+    await expect(service.signData('some sign data')).rejects.toEqual(new Error('Some string error'));
+  });
+
+  it('addEventListener should notify listener with empty QR data', async () => {
+    const listener = vi.fn();
+    await createService().addEventListener('some-event', listener);
+    expect(listener).toHaveBeenCalledWith({ url: '', qrCode: '' });
+  });
+
+  it('clearPromises should reset pending promises', () => {
+    const service = createService();
+    service.lib.m_promises = [Promise.resolve()];
+    service.clearPromises();
+    expect(service.lib.m_promises).toEqual([]);
   });
 });

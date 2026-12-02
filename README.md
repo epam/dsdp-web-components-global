@@ -1,4 +1,4 @@
-# web components ua
+# web components global
 
 Shared component library
 

@@ -1,154 +1,159 @@
 import React from 'react';
-import { shallow } from 'enzyme';
-import * as EU from '../vendor/eusign';
-import SignatureService from '../services/signature';
+import {
+  afterEach, describe, expect, it, vi,
+} from 'vitest';
+import { ButtonComponent } from '#web-components/components/Form/types';
+import {
+  render, screen, fireEvent, waitFor,
+} from '#web-components-regional/utils/testUtils';
+import SignatureWidget, { type Props } from '../SignatureWidget';
 
-import SignatureWidget from '../SignatureWidget';
-
-const { EndUser } = EU;
-
-jest.mock('../vendor/eusign', () => ({
-  EndUser: jest.fn(),
+// Lets a test replace readPrivateKey of the (stub) signature service; real stub behaviour otherwise
+const serviceOverrides = vi.hoisted(() => ({
+  readPrivateKey: null as null | (() => Promise<unknown>),
 }));
 
-const EndUserMock = EndUser as unknown as jest.Mock;
-
-Object.defineProperties(EndUserMock, {
-  FormType: { value: '' },
-  SignAlgo: {
-    value: {
-      DSTU4145WithGOST34311: 'foo',
-    },
-  },
-  SignType: {
-    value: {
-      CAdES_X_Long: 'bar',
-    },
-  },
+vi.mock('../services/signature', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/signature')>();
+  class SignatureServiceWithOverrides extends actual.default {
+    constructor(...args: ConstructorParameters<typeof actual.default>) {
+      super(...args);
+      if (serviceOverrides.readPrivateKey) {
+        this.readPrivateKey = serviceOverrides.readPrivateKey as typeof this.readPrivateKey;
+      }
+    }
+  }
+  return { ...actual, default: SignatureServiceWithOverrides };
 });
 
-jest.mock('../services/signature', () => {
-  return jest.fn();
-});
+const SIGN_WIDGET_ID = 'sign-widget';
 
-const SignatureServiceMock = SignatureService as jest.Mock;
+const getProps = (overrides: Partial<Props> = {}) => ({
+  classes: {},
+  isLessThanTabletL: false,
+  dataToSign: { some: 'data' },
+  onSignText: vi.fn(),
+  onLoadingChange: vi.fn(),
+  onSignKeyReady: vi.fn(),
+  onNavigation: vi.fn(),
+  changeKeyButtonCaption: 'change key',
+  signButtonCaption: 'sign',
+  signDataTitle: 'sign data title',
+  readKeyTitle: 'read key title',
+  organizationCaption: 'organization',
+  rnokppCaption: 'rnokpp',
+  edrpouCaption: 'edrpou',
+  errorButtonCaption: 'back',
+  signWidgetUri: 'some-widget-uri',
+  mobile: {
+    title: 'mobile title',
+    description: 'mobile description',
+    buttonText: 'mobile button',
+    titleModal: 'mobile modal title',
+  },
+  ...overrides,
+}) as unknown as Props;
+
+const loadSignWidget = () => {
+  const iframe = document.getElementById(SIGN_WIDGET_ID) as HTMLIFrameElement;
+  fireEvent.load(iframe);
+};
 
 describe('SignatureWidget', () => {
-  beforeEach(() => {
-    SignatureServiceMock.mockImplementation(() => ({
-      readPrivateKey: jest.fn(() => Promise.resolve()),
-      resetKey: jest.fn(() => Promise.resolve()),
-    }));
+  afterEach(() => {
+    serviceOverrides.readPrivateKey = null;
   });
 
-  const props: any = {
-    text: 'some text',
-    onSignText: jest.fn(),
-    t: jest.fn(),
-    classes: {},
-    onLoadingChange: jest.fn(),
-  };
+  describe('desktop', () => {
+    it('should mount sign widget iframe and show read key title', () => {
+      const props = getProps();
+      render(<SignatureWidget {...props} />);
 
-  it('should subscribe to signature key reading', () => {
-    const readPrivateKey = jest.fn(() => Promise.resolve());
-    SignatureServiceMock.mockReturnValue({ readPrivateKey });
-    const wrapper = shallow(<SignatureWidget {...props} />);
-
-    (wrapper.instance() as SignatureWidget).onLoadIframe();
-    expect(readPrivateKey).toHaveBeenCalled();
-  });
-
-  describe('componentDidMount', () => {
-    it('should subscribe to iframe loading event', () => {
-      const wrapper = shallow(<SignatureWidget {...props} />);
-      const componentInstance = wrapper.instance() as SignatureWidget;
-      const loadIframeHandler = () => 'hello handler';
-      componentInstance.onLoadIframe = loadIframeHandler;
-      const creteElementMock = jest.spyOn(document, 'getElementById');
-      creteElementMock.mockReturnValue({
-        addEventListener: jest.fn(),
-        remove: jest.fn(),
-        setAttribute: jest.fn(),
-      } as any);
-      (componentInstance).componentDidMount();
-
-      expect(componentInstance.iframe?.addEventListener).toHaveBeenCalledWith('load', loadIframeHandler);
-      creteElementMock.mockRestore();
-    });
-    it('should set signature key info and isKeyReady after key is read', async () => {
-      function flushPromises() {
-        return new Promise((resolve) => {
-          setTimeout(resolve, 0);
-        });
-      }
-      expect.assertions(1);
-      const keyInfo = [{ some: 'keyInfo' }];
-      const ReadPrivateKeyMock = jest.fn(() => Promise.resolve<any[]>(keyInfo));
-      SignatureServiceMock.mockReturnValue({ readPrivateKey: ReadPrivateKeyMock });
-      const wrapper = shallow(<SignatureWidget {...props} />);
-      (wrapper.instance() as SignatureWidget).componentDidMount();
-      (wrapper.instance() as SignatureWidget).onLoadIframe();
-      await flushPromises();
-      expect(wrapper.instance().state).toMatchObject(({ keyInfo, isSignKeyReady: true }));
-    });
-  });
-  describe('componentWillUnmount', () => {
-    it('should unsubscribe from iframe load event on unmount', () => {
-      const wrapper = shallow(<SignatureWidget {...props} />);
-      const componentInstance = wrapper.instance() as SignatureWidget;
-      const loadIframeHandler = () => 'hello handler';
-      componentInstance.onLoadIframe = loadIframeHandler;
-      (componentInstance).componentDidMount();
-      componentInstance.iframe = document.createElement('iframe');
-      componentInstance.iframe.removeEventListener = jest.fn();
-      componentInstance.componentWillUnmount();
-
-      expect(componentInstance.iframe.removeEventListener).toHaveBeenCalledWith('load', loadIframeHandler);
-    });
-  });
-  describe('class methods', () => {
-    it('setLoading should call onLoadingChange method', () => {
-      const wrapper = shallow(<SignatureWidget {...props} />);
-      (wrapper.instance() as SignatureWidget).setLoading(true);
+      expect(screen.getByText('read key title')).toBeInTheDocument();
+      const iframe = document.getElementById(SIGN_WIDGET_ID);
+      expect(iframe).toBeInstanceOf(HTMLIFrameElement);
+      expect(iframe).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin');
       expect(props.onLoadingChange).toHaveBeenCalledWith(true);
-      (wrapper.instance() as SignatureWidget).setLoading(false);
-      expect(props.onLoadingChange).toHaveBeenCalledWith(false);
     });
-    it('onLoadIframe should call setLoading method with false value', () => {
-      const wrapper = shallow(<SignatureWidget {...props} />);
-      const componentInstance = wrapper.instance() as SignatureWidget;
-      componentInstance.setLoading = jest.fn();
-      componentInstance.onLoadIframe();
-      expect(componentInstance.setLoading).toHaveBeenCalledWith(false);
-    });
-    it('handleResetKey should set keyInfo null, call signature lib method resetKey', () => {
-      const wrapper = shallow(<SignatureWidget {...props} />);
-      const componentInstance = wrapper.instance() as SignatureWidget;
-      const resetKeyMock = jest.fn(() => Promise.resolve());
-      SignatureServiceMock.mockReturnValue({ resetKey: resetKeyMock });
-      componentInstance.signLib = new SignatureServiceMock();
-      componentInstance.state = {
-        isSignKeyReady: true,
-        keyInfo: [{ some: 'info' }] as any,
-        error: 'null',
-        qrCode: '',
-        url: '',
-        isShowModalWithSignWidget: false,
-      };
 
-      componentInstance.handleResetKey();
-      expect(componentInstance.state).toMatchObject({ isSignKeyReady: false, keyInfo: null });
-      expect(resetKeyMock).toHaveBeenCalled();
-    });
-    it('handleSignText should call signature lib method signData', () => {
-      const wrapper = shallow(<SignatureWidget {...props} />);
-      const componentInstance = wrapper.instance() as SignatureWidget;
-      const signDataMock = jest.fn(() => Promise.resolve());
-      SignatureServiceMock.mockReturnValue({ signData: signDataMock });
-      componentInstance.signLib = new SignatureServiceMock();
+    it('should read the key when iframe is loaded and allow signing', async () => {
+      const props = getProps();
+      render(<SignatureWidget {...props} />);
 
-      componentInstance.handleSignText();
-      expect(signDataMock).toHaveBeenCalled();
+      loadSignWidget();
+
+      expect(props.onLoadingChange).toHaveBeenLastCalledWith(false);
+      expect(await screen.findByText('sign data title')).toBeInTheDocument();
+      expect(props.onSignKeyReady).toHaveBeenCalledWith(true);
+      expect(screen.getByRole('button', { name: 'sign' })).toBeInTheDocument();
+      // stub key has no owner info, so there is no key to change
+      expect(screen.queryByRole('button', { name: 'change key' })).not.toBeInTheDocument();
+    });
+
+    it('should pass the signature to onSignText', async () => {
+      const props = getProps();
+      render(<SignatureWidget {...props} />);
+      loadSignWidget();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'sign' }));
+
+      await waitFor(() => expect(props.onSignText).toHaveBeenCalledWith('stub-signature'));
+      expect(props.onLoadingChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it('should show error when key reading fails', async () => {
+      serviceOverrides.readPrivateKey = () => Promise.reject(new Error('key error'));
+      const props = getProps();
+      render(<SignatureWidget {...props} />);
+
+      loadSignWidget();
+
+      expect(await screen.findByText('key error')).toBeInTheDocument();
+      expect(props.onSignKeyReady).toHaveBeenCalledWith(false);
+      expect(screen.getByRole('button', { name: 'back' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'sign' })).not.toBeInTheDocument();
+    });
+
+    it('should read the key again after going back from error', async () => {
+      // happy-dom also fires a native load for the about:blank iframe, so reads may repeat
+      const readPrivateKey = vi.fn()
+        .mockResolvedValue('stub')
+        .mockRejectedValueOnce(new Error('key error'));
+      serviceOverrides.readPrivateKey = readPrivateKey;
+      const props = getProps();
+      render(<SignatureWidget {...props} />);
+      loadSignWidget();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'back' }));
+
+      expect(await screen.findByRole('button', { name: 'sign' })).toBeInTheDocument();
+      expect(screen.queryByText('key error')).not.toBeInTheDocument();
+      expect(readPrivateKey.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  it('should call onNavigation with navigation button action code', () => {
+    const navigationButton = [{
+      type: 'button', label: 'go back', key: 'back', theme: 'secondary', actionCode: 'go-back',
+    }] as ButtonComponent[];
+    const props = getProps({ navigationButton });
+    render(<SignatureWidget {...props} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'go back' }));
+
+    expect(props.onNavigation).toHaveBeenCalledWith('go-back');
+  });
+
+  describe('mobile', () => {
+    it('should show mobile view instead of mounting the widget', () => {
+      const props = getProps({ isLessThanTabletL: true });
+      render(<SignatureWidget {...props} />);
+
+      expect(screen.getByText('mobile title')).toBeInTheDocument();
+      expect(screen.getByText('mobile description')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'mobile button' })).toBeInTheDocument();
+      expect(document.getElementById(SIGN_WIDGET_ID)).toBeNull();
+      expect(props.onLoadingChange).not.toHaveBeenCalled();
     });
   });
 });

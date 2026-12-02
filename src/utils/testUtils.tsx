@@ -1,28 +1,30 @@
-import React, { ReactElement } from 'react';
+import React, { ReactElement, ReactNode } from 'react';
 import { render, RenderOptions } from '@testing-library/react';
-import { createMuiTheme, ThemeProvider } from '@material-ui/core';
+import { createTheme, ThemeProvider } from '@material-ui/core';
 import { PaletteOptions } from '@material-ui/core/styles/createPalette';
-import { themeMock } from '../mocks';
 
-const theme = createMuiTheme({
+import { DRDPLight } from '#web-components/styles';
+
+const theme = createTheme({
   palette: {} as PaletteOptions,
 });
 
-const AllTheProviders = ({ children }) => {
+function AllTheProviders({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider theme={{
       ...theme,
-      colors: themeMock.colors,
-      borders: themeMock.borders,
-      flags: themeMock.flags,
-      typography: themeMock.typography,
-      shadow: themeMock.shadow,
+      colors: DRDPLight.colors,
+      borders: DRDPLight.borders,
+      typography: { ...theme.typography, ...DRDPLight.typography },
+      shadow: DRDPLight.shadow,
+      flags: DRDPLight.flags,
+      sizes: DRDPLight.sizes,
     }}
     >
       {children}
     </ThemeProvider>
   );
-};
+}
 
 const customRender = (
   ui: ReactElement,
